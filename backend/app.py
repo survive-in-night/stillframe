@@ -56,7 +56,7 @@ def session(c,role,g=None):
     token=secrets.token_urlsafe(32)
     c.execute('insert into sessions values(?,?,?,?,?)',(digest(token),role,g['id'] if g else None,g['version'] if g else 0,now()+43200))
     return {'token':token}
-def gallery_fields(g): return {k:g[k] for k in ('id','title','description','date','status','expires','downloads','cover','focus_x','focus_y','cover_config','layout_config')}
+def gallery_fields(g): return {k:g[k] for k in ('id','title','description','date','status','expires','downloads','cover','focus_x','focus_y','cover_config','layout_config','language')}
 def public_gallery(g):
     data=gallery_fields(g)
     layout=json.loads(data['layout_config'])
@@ -86,10 +86,10 @@ def open_gallery(body:dict,request:Request):
             error=HTTPException(404,'Галерея недоступна')
         elif g['password']:
             password=body.get('password')
-            if not password:raise HTTPException(401,'Введите пароль галереи')
+            if not password:raise HTTPException(401,'Введите пароль галереи',headers={'X-Gallery-Language':g['language']})
             limited(c,request,'gallery-password:'+g['id'])
             try:ph.verify(g['password'],password)
-            except Exception:error=HTTPException(401,'Введите пароль галереи')
+            except Exception:error=HTTPException(401,'Введите пароль галереи',headers={'X-Gallery-Language':g['language']})
             else:
                 # Undo the provisional attempt on success in this transaction.
                 c.execute('delete from attempts where ip=?',(attempt_key(request,'gallery-password:'+g['id']),))
@@ -146,7 +146,8 @@ def get_gallery(gid:str,s=Depends(auth)):
         return data
 @app.patch('/admin/galleries/{gid}')
 def edit(gid:str,body:dict,s=Depends(owner)):
-    allowed={'title','description','date','status','expires','downloads','cover','focus_x','focus_y'}
+    allowed={'title','description','date','status','expires','downloads','cover','focus_x','focus_y','language'}
+    if 'language' in body and body['language'] not in ('auto','ru','en'):raise ValueError('Invalid gallery language')
     with db(True) as c:
         gallery_access(c,s,gid)
         if 'status' in body and body['status'] not in ('draft','published','closed'):raise ValueError('Некорректный статус')

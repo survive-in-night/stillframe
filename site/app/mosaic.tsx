@@ -1,3 +1,4 @@
+import {labels,language} from './locale';
 import {useLayoutEffect,useRef,useState} from 'react';
 export type Rect={id:string;x:number;y:number;w:number;h:number};
 type Tree={r:number;c:number;slot?:number;vertical?:boolean;a?:Tree;b?:Tree};
@@ -53,7 +54,7 @@ export function arrange(photos:any[],config:any,targetAspect=2,width=0,maxAcross
     for(const r of rects){const desired=weights[r.slot]/total;cost+=desired*Math.log(r.w*r.h/area/desired)**2;cost+=.05*Math.max(0,(Math.min(actualWidth/4,80)-Math.min(r.w,r.h))/80)**2}
     if(cost<score){score=cost;best=tree}
    }
-   if(!best)throw new Error('Не удалось построить раскладку');
+   if(!best)throw new Error(labels("Не удалось построить раскладку","Could not build layout"));
    solutions.set(key,best);if(solutions.size>512)solutions.delete(solutions.keys().next().value!);
   }
   const height=(actualWidth-best.c)/best.r;

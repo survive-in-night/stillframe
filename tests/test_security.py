@@ -458,3 +458,12 @@ def test_provider_image_request(ai_case,monkeypatch,provider):
     monkeypatch.setattr(ai.httpx,'post',send)
     ai.analyse(job)
     with core.db() as c:assert c.execute('select state from ai_requests where id=?',(job['id'],)).fetchone()[0]=='actual'
+
+def test_gallery_language_is_owner_controlled():
+    gid=gallery();route='/admin/galleries/'+gid
+    assert client.get('/galleries/'+gid,headers=owner).json()['language']=='auto'
+    for language in ('ru','en','auto'):
+        assert client.patch(route,headers=owner,json={'language':language}).is_success
+        assert client.get('/galleries/'+gid,headers=owner).json()['language']==language
+    assert client.patch(route,headers=owner,json={'language':'unknown'}).status_code==400
+    assert client.patch(route,json={'language':'en'}).status_code==401

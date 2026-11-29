@@ -1,8 +1,14 @@
 # Stillframe
 
-Stillframe is a self-hosted photo delivery gallery. A photographer uploads JPEG or PNG files, arranges a mosaic and shares a private link. Clients can browse, select and download originals without an account. The editor and gallery share the same layout, including mobile cover crops and tile proportions. The interface is in Russian.
+Stillframe is a self-hosted photo delivery gallery. A photographer uploads JPEG or PNG files, arranges a mosaic and shares a private link. Clients can browse, select and download originals without an account. The editor and gallery share the same layout, including mobile cover crops and tile proportions. Under **Publishing and access → Gallery language**, the photographer chooses Automatic, English or Russian for each gallery. Automatic follows the visitor's preferred supported browser language and falls back to English.
 
-![Paper Studies demo gallery](docs/paper-studies.jpg)
+![Paper Studies in English](docs/paper-studies.jpg)
+
+<details><summary>Русская версия / Russian preview</summary>
+
+![Демонстрационная галерея на русском](docs/paper-studies-ru.jpg)
+
+</details>
 
 ## Quick start
 
@@ -15,7 +21,7 @@ Install Git, Python 3.10+ and Docker with the Compose plugin (Linux containers).
 
 Use python3 if that is your Python executable. Setup prompts for the owner password, hashes it locally in the backend container, generates a private encryption key and writes .env. Running setup again preserves existing credentials.
 
-Open [the owner dashboard](http://localhost:8080/admin). In settings, set the service name and optional photographer signature. Choose **Новая галерея** to create a gallery, drag in the six JPEG files from **examples/paper-studies**, resolve any similarity suggestions with **Добавить отдельно** to keep each composition, then select a cover, adjust the tiles and save. Publish and copy the link. Test it in a private browser window. Localhost links work on the same computer; configure a public HTTPS origin before sharing with clients.
+Open [the owner dashboard](http://localhost:8080/admin). In settings, set the service name and optional photographer signature. Choose **New gallery** to create a gallery, drag in the six JPEG files from **examples/paper-studies**, resolve any similarity suggestions with **Add separately** to keep each composition, then select a cover, adjust the tiles and save. Publish and copy the link. Test it in a private browser window. Localhost links work on the same computer; configure a public HTTPS origin before sharing with clients.
 
 ## Client downloads and re-exports
 

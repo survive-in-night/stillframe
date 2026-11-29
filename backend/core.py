@@ -72,6 +72,7 @@ def init():
         if 'revision' not in {r[1] for r in c.execute('pragma table_info(photos)')}:
             c.execute("alter table photos add column revision text")
         columns={r[1] for r in c.execute('pragma table_info(galleries)')}
+        if 'language' not in columns:c.execute("alter table galleries add column language text not null default 'auto'")
         for col in ('cover_config','layout_config'):
             if col not in columns:c.execute(f"alter table galleries add column {col} text not null default '{{}}'")
         c.execute('create table if not exists analyses(sha256 text primary key,result text,model text,created integer)')

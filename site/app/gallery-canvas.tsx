@@ -1,3 +1,4 @@
+import {labels,language} from './locale';
 import {Icon} from './icons';
 import {useEffect,useRef} from 'react';
 import {CoverFrame,coverCrop,type Crop} from './photo-tools';
@@ -29,13 +30,13 @@ export function GalleryCanvas({picking=false,onPicking,gallery:g,images,api,sign
   else onOpen?.(id)
  }
  const count=g.photos.filter((p:any)=>p.state==="ready").length;
- const noun={one:"кадр",few:"кадра",many:"кадров",other:"кадра",zero:"кадров",two:"кадра"}[new Intl.PluralRules("ru").select(count)];
+ const noun={one:labels("кадр","photo"),few:labels("кадра","photos"),many:labels("кадров","photos"),other:labels("кадра","photos"),zero:labels("кадров","photos"),two:labels("кадра","photos")}[new Intl.PluralRules(language).select(count)];
  const cover=<CoverFrame url={images['cover_'+g.cover]||images[g.cover]||''} sourceRatio={g.photos.find((p:any)=>p.id===g.cover)?.width/g.photos.find((p:any)=>p.id===g.cover)?.height||undefined} crop={coverCrop(g,mobile)} mobile={mobile} interactive={editing&&active==='cover'} onChange={onCrop}>
-  <small>ЛИЧНАЯ ФОТОГАЛЕРЕЯ {g.date&&' / '+new Date(g.date).toLocaleDateString('ru')}</small><h1>{g.title}</h1>{(g.description||signature)&&<p>{g.description||signature}</p>}<div className="actions"><a className="button" href="#photographs" onClick={e=>{e.preventDefault();if(!editing)document.getElementById('photographs')?.scrollIntoView({behavior:'smooth'})}}>Смотреть фотографии <Icon name="down"/></a>{!!g.downloads&&<button className="secondary" disabled={!onDownload} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDownload?.()}}><Icon name="download"/> Скачать всё</button>}</div>
+  <small>{labels("ЛИЧНАЯ ФОТОГАЛЕРЕЯ ","PRIVATE PHOTO GALLERY ")}{g.date&&' / '+new Date(g.date).toLocaleDateString(language)}</small><h1>{g.title}</h1>{(g.description||signature)&&<p>{g.description||signature}</p>}<div className="actions"><a className="button" href="#photographs" onClick={e=>{e.preventDefault();if(!editing)document.getElementById('photographs')?.scrollIntoView({behavior:'smooth'})}}>{labels("Смотреть фотографии ","View photos ")}<Icon name="down"/></a>{!!g.downloads&&<button className="secondary" disabled={!onDownload} onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDownload?.()}}><Icon name="download"/>{labels(" Скачать всё"," Download all")}</button>}</div>
  </CoverFrame>;
  return <div className={'gallery-canvas '+(mobile?'canvas-mobile':'canvas-desktop')}>
-  <div className={'canvas-cover '+(active==='cover'?'is-selected':'')} onClick={()=>{if(editing)onSelect?.('cover')}} role={editing?'button':undefined} tabIndex={editing?0:undefined} aria-label={editing?'Редактировать обложку':undefined} onKeyDown={e=>{if(editing&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onSelect?.('cover')}}}>{cover}</div>
-  <div className="collection-head" id="photographs"><h2>Фотографии</h2><small>· {count} {noun}</small>{mobile&&!editing&&<button className="plain" aria-pressed={picking} onClick={()=>onPicking?.(!picking)}>{picking?"Готово":"Выбрать"}</button>}</div>
+  <div className={'canvas-cover '+(active==='cover'?'is-selected':'')} onClick={()=>{if(editing)onSelect?.('cover')}} role={editing?'button':undefined} tabIndex={editing?0:undefined} aria-label={editing?labels("Редактировать обложку","Edit cover"):undefined} onKeyDown={e=>{if(editing&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onSelect?.('cover')}}}>{cover}</div>
+  <div className="collection-head" id="photographs"><h2>{labels("Фотографии","Photos")}</h2><small>· {count} {noun}</small>{mobile&&!editing&&<button className="plain" aria-pressed={picking} onClick={()=>onPicking?.(!picking)}>{picking?labels("Готово","Done"):labels("Выбрать","Select")}</button>}</div>
   <Mosaic mobile={mobile} photos={g.photos.filter((p:any)=>p.state==='ready')} config={g.layout_config||{}} render={(p,index,aspect)=><article data-photo-id={p.id} onPointerLeave={e=>{delete e.currentTarget.dataset.actionsDismissed}} className={editing&&active===p.id?'is-selected':''}
    draggable={editing&&reordering}
    onDragStart={e=>{drag.current=p.id;e.dataTransfer.setData('text/plain',p.id);e.dataTransfer.effectAllowed='move'}}
@@ -46,7 +47,7 @@ export function GalleryCanvas({picking=false,onPicking,gallery:g,images,api,sign
    onPointerMove={e=>{if(!touch.current)return;if(touch.current.active)e.preventDefault();else if(Math.hypot(e.clientX-touch.current.x,e.clientY-touch.current.y)>12)stop()}}
    onPointerUp={e=>{if(touch.current?.active){const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-photo-id]');if(target?.dataset.photoId)onReorder?.(touch.current.id,target.dataset.photoId);setTimeout(()=>{suppress.current=false},100)}stop()}}
    onPointerCancel={()=>{suppress.current=false;stop()}}>
-    <div role="button" tabIndex={0} aria-label={(editing?'Редактировать ':'Открыть ')+p.name} className="tile-hit" data-marked={mobile&&!editing&&selected.includes(p.id)||undefined}
+    <div role="button" tabIndex={0} aria-label={(editing?labels("Редактировать ","Edit "):labels("Открыть ","Open "))+p.name} className="tile-hit" data-marked={mobile&&!editing&&selected.includes(p.id)||undefined}
       onPointerDown={e=>{
        if(!mobile||editing||e.pointerType!=='touch'||!e.isPrimary)return;
        consumed.current=false;cancelPress();if(picking)return;
@@ -59,8 +60,8 @@ export function GalleryCanvas({picking=false,onPicking,gallery:g,images,api,sign
       onContextMenu={e=>{if(mobile&&!editing)e.preventDefault()}} aria-pressed={editing?active===p.id:undefined} onClick={()=>{if(consumed.current){consumed.current=false;return}if(!suppress.current)tap(p.id)}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tap(p.id)}}}>
      <CoverFrame className="tile-frame" photo={p} api={api} url={images[p.id]||''} crop={tileCrop(g,p,mobile,aspect)} interactive={editing&&active===p.id&&cropping} onChange={onCrop}/>
     </div>
-    {!editing&&!mobile&&!!g.downloads&&onOriginal&&<button className="tile-choose tile-original" aria-label={"Скачать оригинал "+p.name} onClick={()=>onOriginal(p.id)}><Icon name="download"/></button>}
-    {!editing&&!mobile&&<button className={'tile-choose '+(selected.includes(p.id)?'chosen':'')} aria-label={'Выбрать '+p.name} aria-pressed={selected.includes(p.id)} onClick={e=>{const tile=e.currentTarget.closest("article");if(tile&&e.detail>0&&selected.includes(p.id))tile.dataset.actionsDismissed="";onChoose?.(p.id)}}><Icon name={selected.includes(p.id)?"check":"plus"}/></button>}
+    {!editing&&!mobile&&!!g.downloads&&onOriginal&&<button className="tile-choose tile-original" aria-label={labels("Скачать оригинал ","Download original ")+p.name} onClick={()=>onOriginal(p.id)}><Icon name="download"/></button>}
+    {!editing&&!mobile&&<button className={'tile-choose '+(selected.includes(p.id)?'chosen':'')} aria-label={labels("Выбрать ","Select ")+p.name} aria-pressed={selected.includes(p.id)} onClick={e=>{const tile=e.currentTarget.closest("article");if(tile&&e.detail>0&&selected.includes(p.id))tile.dataset.actionsDismissed="";onChoose?.(p.id)}}><Icon name={selected.includes(p.id)?"check":"plus"}/></button>}
    </article>}/>
  </div>;
 }
