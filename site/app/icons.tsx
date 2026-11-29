@@ -1,0 +1,2 @@
+const paths={plus:'M12 5v14M5 12h14',minus:'M5 12h14',check:'m4 12 5 5L20 6',download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',down:'M12 4v16m-6-6 6 6 6-6',close:'m6 6 12 12M18 6 6 18',prev:'m15 4-8 8 8 8',next:'m9 4 8 8-8 8',undo:'M8 5 3 10l5 5M4 10h10a6 6 0 0 1 6 6'};
+export function Icon({name}:{name:keyof typeof paths}){return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>}

@@ -1,0 +1,33 @@
+services:
+  api:
+    build: ./backend
+    image: stillframe:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes: ["gallery-data:/data"]
+
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      options: {max-size: 5m, max-file: "2"}
+  worker:
+    image: stillframe:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes: ["gallery-data:/data"]
+    command: ["python","worker.py"]
+    mem_limit: 512m
+    cpus: 0.5
+    logging:
+      options: {max-size: 5m, max-file: "2"}
+  web:
+    build: ./site
+    depends_on: [api]
+    ports: ["127.0.0.1:8080:80"]
+    restart: unless-stopped
+volumes:
+  gallery-data:
