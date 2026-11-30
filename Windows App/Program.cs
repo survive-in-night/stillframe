@@ -34,6 +34,36 @@ internal static class Program
                     e.Handled = true;
                     if (Allowed(e.Uri)) core.Navigate(e.Uri);
                 };
+                await core.AddScriptToExecuteOnDocumentCreatedAsync($$$"""
+                    (() => {
+                        if (window !== window.top || location.origin !== {{{System.Text.Json.JsonSerializer.Serialize(dashboard.GetLeftPart(UriPartial.Authority))}}} ||
+                            !/^\/admin(?:\/|$)/.test(location.pathname)) return;
+
+                        const key = "gallery-session";
+                        const savedKey = "stillframe-admin-session";
+                        const store = window.sessionStorage;
+                        const saved = localStorage.getItem(savedKey);
+                        if (saved) store.setItem(key, saved);
+
+                        // The dashboard sets this key on login and removes it on logout or expiry.
+                        const originalWrite = Storage.prototype.setItem;
+                        const originalRemove = Storage.prototype.removeItem;
+                        const write = store.setItem.bind(store);
+                        const remove = store.removeItem.bind(store);
+                        Object.defineProperties(store.constructor.prototype, {
+                            setItem: { configurable: true, writable: true, value: function(name, value) {
+                                if (this !== store) return originalWrite.call(this, name, value);
+                                write(name, value);
+                                if (name === key) originalWrite.call(localStorage, savedKey, value);
+                            } },
+                            removeItem: { configurable: true, writable: true, value: function(name) {
+                                if (this !== store) return originalRemove.call(this, name);
+                                remove(name);
+                                if (name === key) originalRemove.call(localStorage, savedKey);
+                            } }
+                        });
+                    })();
+                    """);
                 core.Navigate(dashboard.AbsoluteUri);
             }
             catch (Exception error)
@@ -46,3 +76,4 @@ internal static class Program
         new Application().Run(window);
     }
 }
+
