@@ -62,3 +62,31 @@ The six example images are original geometric compositions. Regenerate them with
 ## License
 
 [MIT](LICENSE). Commercial use is permitted under the license terms.
+
+## Administrator apps
+
+The [Android WebView project](Android%20App/) and [Windows WebView2 project](Windows%20App/) open the photographer dashboard at `/admin`. Deploy Stillframe with a valid HTTPS certificate first. Replace `https://photos.example.com` below with your installation’s origin. Both apps embed this address at build time. Changing servers requires rebuilding the app. Sign in with the usual administrator password on first launch. Never include a password or gallery link in the build parameter.
+
+### Android
+
+Install JDK 21, Android SDK Platform 36 and the SDK build tools. Set `ANDROID_HOME` to the SDK directory. From the repository root in PowerShell:
+
+```powershell
+cd "Android App"
+.\gradlew.bat assembleDebug "-PStillframeSiteUrl=https://photos.example.com"
+adb install -r (Get-ChildItem build/outputs/apk/debug/*.apk).FullName
+```
+
+On macOS or Linux use `sh gradlew` in place of `.\gradlew.bat`. The example supports Android 8 and later. For distribution, set the same Gradle property in your local Gradle configuration and use Android Studio’s **Generate Signed Bundle / APK** with your own signing key.
+
+### Windows
+
+Install the .NET 8 SDK or a newer compatible SDK on Windows. From the repository root run:
+
+```powershell
+cd "Windows App"
+dotnet publish -c Release -r win-x64 --self-contained true "-p:StillframeSiteUrl=https://photos.example.com"
+```
+
+Copy the entire `bin/Release/net8.0-windows/win-x64/publish` directory to the administrator’s PC and launch `Stillframe.Admin.exe`. The PC needs the Microsoft Edge WebView2 Evergreen Runtime. The dashboard uses the native browser file picker for uploads and stores the sign-in session in the current Windows user’s profile.
+

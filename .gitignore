@@ -9,3 +9,11 @@ data/
 node_modules/
 dist/
 *.tsbuildinfo
+/Android App/build/
+/Android App/.gradle/
+/Android App/.kotlin/
+/Android App/.idea/
+/Android App/local.properties
+/Windows App/bin/
+/Windows App/obj/
+/Windows App/.vs/
