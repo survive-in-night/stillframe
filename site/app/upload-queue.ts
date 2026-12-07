@@ -27,3 +27,22 @@ export async function firstPending(): Promise<PendingFile | undefined> {
     request.onerror = () => reject(request.error)
   })
 }
+
+export const paused = () => localStorage.getItem('stillframe-upload-paused') === '1'
+export function setPaused(value: boolean) {
+  localStorage.setItem('stillframe-upload-paused', value ? '1' : '0')
+}
+export const generation = () => localStorage.getItem('stillframe-queue-generation')
+export async function clearPending() {
+  setPaused(true)
+  localStorage.setItem('stillframe-queue-generation', crypto.randomUUID())
+  await mutate(store => store.clear())
+}
+export async function pendingCount(): Promise<number> {
+  const db = await database()
+  return new Promise((resolve,reject) => {
+    const req = db.transaction('files').objectStore('files').count()
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
