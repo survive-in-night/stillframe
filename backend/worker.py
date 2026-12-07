@@ -30,7 +30,7 @@ def ingest(j):
         if not old:break
         index_one(old)
     with db() as c:
-        rows=c.execute("select f.* from fingerprints f join photos p on p.id=f.photo where gallery=? and state='ready'",(u['gallery'],)).fetchall()
+        rows=c.execute("select p.name,f.* from fingerprints f join photos p on p.id=f.photo where gallery=? and state='ready'",(u['gallery'],)).fetchall()
         review=c.execute('select * from comparisons where upload=?',(identifier,)).fetchone()
     # Export timestamps can change the file digest while leaving every pixel intact.
     if not (review and review['decision']) and any(r['pixels']==signature[0] for r in rows):
@@ -41,6 +41,13 @@ def ingest(j):
         (ROOT/'previews'/identifier).unlink(missing_ok=True)
         return
     pid,candidates=match(rows,signature)
+    if len(candidates)==1:
+        candidate=next(r for r in rows if r['photo']==candidates[0])
+        same_export=(candidate['name'].casefold()==u['name'].casefold()
+                     and candidate['capture']==signature[3] and candidate['visual']==signature[1]
+                     and not (signature[2] and candidate['source'] and signature[2]!=candidate['source']))
+        if same_export:
+            pid,candidates=candidate['photo'],[]
     if review and review['decision']=='replace':
         with db() as c:live=c.execute("select sha256 from photos where id=? and gallery=? and state='ready'",(review['target'],u['gallery'])).fetchone()
         if not live or live[0]!=review['target_sha']:
