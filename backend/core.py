@@ -42,6 +42,7 @@ def init():
         CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,gallery TEXT REFERENCES galleries(id),name TEXT,size INTEGER,sha256 TEXT,store_id TEXT,object_key TEXT,state TEXT DEFAULT 'pending',error TEXT,position INTEGER,width INTEGER,height INTEGER,UNIQUE(gallery,sha256));
         CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY,gallery TEXT REFERENCES galleries(id),name TEXT,size INTEGER,offset INTEGER DEFAULT 0,created INTEGER,sha256 TEXT);
         CREATE TABLE IF NOT EXISTS fingerprints(photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,pixels TEXT NOT NULL,visual TEXT NOT NULL,source TEXT,capture TEXT);
+        CREATE TABLE IF NOT EXISTS editorial(photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE, context TEXT NOT NULL, result TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS comparisons(upload TEXT PRIMARY KEY REFERENCES uploads(id) ON DELETE CASCADE,candidates TEXT NOT NULL,decision TEXT,target TEXT,target_sha TEXT);
         CREATE TABLE IF NOT EXISTS replacements(upload TEXT PRIMARY KEY,gallery TEXT REFERENCES galleries(id) ON DELETE CASCADE,created INTEGER,outcome TEXT DEFAULT 'updated');
         CREATE TABLE IF NOT EXISTS retired_objects(store_id TEXT,object_key TEXT PRIMARY KEY,size INTEGER,preview TEXT,created INTEGER);

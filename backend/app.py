@@ -131,17 +131,20 @@ def get_gallery(gid:str,s=Depends(auth)):
             amounts=billing(c,gid)
             data['layout_config'].update(ai_reserved=amounts['reserved'],ai_uncertain=amounts['uncertain'])
             data['ai_progress']={'total':c.execute("select count(*) from photos where gallery=? and state='ready'",(gid,)).fetchone()[0],
-                'completed':c.execute("select count(*) from photos p join analyses a on a.sha256=p.sha256 where p.gallery=? and p.state='ready'",(gid,)).fetchone()[0]}
+                'completed':c.execute("select count(*) from photos p join editorial a on a.photo=p.id where p.gallery=? and p.state='ready'",(gid,)).fetchone()[0]}
             for state,key in (('running','running'),('queued','queued'),('error','failed')):
                 data['ai_progress'][key]=c.execute("select count(*) from jobs where gallery=? and kind='analyse' and state=?",(gid,state)).fetchone()[0]
         if s['role']=='owner':data.update({'token':FERNET.decrypt(g['token_enc'].encode()).decode(),'has_password':bool(g['password'])})
-        data['photos']=[dict(p) for p in c.execute('select id,name,size,state,error,position,width,height,revision from photos where gallery=? order by position,id',(gid,)) if s['role']=='owner' or p['state']=='ready']
-        pending_ai=c.execute("select 1 from jobs where gallery=? and kind='analyse' and state in ('queued','running') limit 1",(gid,)).fetchone()
+        data['photos']=[dict(p) for p in c.execute('select p.id,name,size,state,error,position,width,height,revision,f.capture,f.visual from photos p left join fingerprints f on f.photo=p.id where gallery=? order by position,id',(gid,)) if s['role']=='owner' or p['state']=='ready']
+        results=dict(c.execute("""select p.id,coalesce(e.result,a.result) from photos p
+            left join editorial e on e.photo=p.id left join analyses a on a.sha256=p.sha256
+            where p.gallery=?""",(gid,)))
         for photo in data['photos']:
-            cached=c.execute('select result from analyses where sha256=(select sha256 from photos where id=?)',(photo['id'],)).fetchone()
-            if cached and not pending_ai:
-                analysis=json.loads(cached[0]);photo['importance']=analysis.get('importance',0);photo['auto_focus']={'x':analysis.get('focus_x',50),'y':analysis.get('focus_y',50)};photo['auto_subject_box']=analysis.get('subject_box')
+            result=results.get(photo['id'])
+            if result:
+                analysis=json.loads(result);photo['scene']=analysis.get('scene','');photo['tile_ratio']=analysis.get('tile_ratio');photo['importance']=analysis.get('importance',0);photo['auto_focus']={'x':analysis.get('focus_x',50),'y':analysis.get('focus_y',50)};photo['auto_subject_box']=analysis.get('subject_box')
         if s['role']!='owner':
+            data['layout_config'].pop('shoot_note',None)
             for photo in data['photos']:photo.pop('error',None)
         return data
 @app.patch('/admin/galleries/{gid}')

@@ -5,7 +5,11 @@ type Tree={r:number;c:number;slot?:number;vertical?:boolean;a?:Tree;b?:Tree};
 const solutions=new Map<string,Tree>();
 export function photoAspect(photo:any,pin:any={}):number{
  const original=photo.width&&photo.height?photo.width/photo.height:2/3;
- return pin.shape==='fixed'?Math.max(1/3,Math.min(3,Number(pin.aspect_ratio)||1)):original;
+ if(pin.shape==='fixed')return Math.max(1/3,Math.min(3,Number(pin.aspect_ratio)||1));
+ if(pin.shape==='original')return original;
+ const box=photo.auto_subject_box;
+ if(!box||!photo.tile_ratio)return original;
+ return Math.min(original*100/Math.max(1,box.bottom-box.top),Math.max(original*(box.right-box.left)/100,photo.tile_ratio));
 }
 export function remapCrop(crop:{x:number;y:number;zoom:number},source:number,before:number,after:number){
  const oldX=Math.min(1,before/source)/crop.zoom,oldY=Math.min(1,source/before)/crop.zoom;
@@ -34,14 +38,45 @@ function rectangles(tree:Tree,width:number,gap:number):{slot:number;x:number;y:n
 }
 export function arrange(photos:any[],config:any,targetAspect=2,width=0,maxAcross=Infinity):{photos:any[];rects:Rect[];aspect:number}[]{
  const pins=config.pins||{},mode=config.mode||'auto';let ordered=[...photos];
- if(mode==='manual'&&config.order){const ranks=new Map(config.order.map((id:string,i:number)=>[id,i]));ordered.sort((a,b)=>Number(ranks.get(a.id)??1e9)-Number(ranks.get(b.id)??1e9))}
- else ordered.sort((a,b)=>(b.importance||0)-(a.importance||0)||a.position-b.position);
- if(mode!=='auto')for(const [id,p] of Object.entries(pins) as [string,any][]){if(p.rank==null)continue;const i=ordered.findIndex(p=>p.id===id);if(i>=0){const [photo]=ordered.splice(i,1);ordered.splice(Math.min(p.rank,ordered.length),0,photo)}}
+ if(mode==='manual'){
+   const ranks=new Map((config.order||[]).map((id:string,i:number)=>[id,i]));
+   ordered.sort((a,b)=>Number(ranks.get(a.id)??1e9)-Number(ranks.get(b.id)??1e9)||a.position-b.position);
+ }else{
+   ordered.sort((a,b)=>String(a.capture||'').localeCompare(String(b.capture||''))||a.position-b.position);
+   const similar=(a:any,b:any)=>{
+     if(!a?.visual||!b?.visual)return false;
+     let distance=0;
+     for(let i=0;i<16;i++){let bits=parseInt(a.visual[i],16)^parseInt(b.visual[i],16);while(bits){bits&=bits-1;distance++}}
+     return distance<=8;
+   };
+   for(let i=1;i<ordered.length;i++){
+     if(!similar(ordered[i-1],ordered[i]))continue;
+     const end=Math.min(ordered.length,i+5);
+     let next=-1;
+     for(let j=i+1;j<end;j++){
+       if(similar(ordered[i-1],ordered[j])||similar(ordered[i],ordered[j]))continue;
+       if(next<0)next=j;
+       if(ordered[j].scene===ordered[i].scene){next=j;break}
+     }
+     if(next>=0)ordered.splice(i,0,ordered.splice(next,1)[0]);
+   }
+   if(mode==='soft'){
+     const anchored=ordered.filter(p=>pins[p.id]?.rank!=null).sort((a,b)=>pins[a.id].rank-pins[b.id].rank);
+     ordered=ordered.filter(p=>pins[p.id]?.rank==null);
+     for(const p of anchored)ordered.splice(Math.min(pins[p.id].rank,ordered.length),0,p);
+   }
+ }
  const actualWidth=width||1000,gap=width?2:0,groups=[];
- for(let start=0;start<ordered.length;start+=6){
-  const group=ordered.slice(start,start+6),ranked=[...group].sort((a,b)=>(b.importance??-1)-(a.importance??-1)||a.position-b.position);
+ for(let start=0;start<ordered.length;){
+  let end=Math.min(start+6,ordered.length);
+  if(mode==='auto'&&ordered[start].capture){
+   const episode=String(ordered[start].capture).slice(0,15);
+   for(let j=start+1;j<end;j++)if(String(ordered[j].capture||'').slice(0,15)!==episode){end=j;break}
+  }
+  const group=ordered.slice(start,end);start=end;
+  const ranked=[...group].sort((a,b)=>(b.importance??-1)-(a.importance??-1)||a.position-b.position);
   const ratios=group.map(p=>photoAspect(p,pins[p.id]));
-  const weights=group.map(p=>{const pin=mode==='auto'?{}:pins[p.id]||{};return pin.size==='large'?4:pin.size==='small'?1:pin.size==='medium'?2:pin.weight??(p.importance==null?1:p.id===ranked[0]?.id?4:p.id===ranked[1]?.id?2:1)});
+  const weights=group.map(p=>{const pin=mode==='auto'?{}:pins[p.id]||{};return pin.size==='large'?4:pin.size==='small'?1:pin.size==='medium'?2:pin.weight??(p.importance==null?1:1+3*Math.max(0,p.importance-Math.min(...ranked.map(q=>q.importance??0))))});
   const total=weights.reduce((s,n)=>s+n,0),key=JSON.stringify([ratios,weights,targetAspect,actualWidth,gap,maxAcross]);
   let best=solutions.get(key);
   if(!best){let score=Infinity;
