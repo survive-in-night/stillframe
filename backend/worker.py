@@ -26,7 +26,10 @@ def ingest(j):
         return
     signature=fingerprint(path)
     while True:
-        with db() as c:old=missing(c,u['gallery'])
+        with db() as c:
+            old=c.execute("""select p.* from photos p left join fingerprints f on f.photo=p.id
+                where p.gallery=? and p.state='ready' and (f.photo is null or
+                (f.pixels not like 'raw1:%' and f.visual=?)) limit 1""",(u['gallery'],signature[1])).fetchone()
         if not old:break
         index_one(old)
     with db() as c:
@@ -40,7 +43,8 @@ def ingest(j):
         path.unlink(missing_ok=True)
         (ROOT/'previews'/identifier).unlink(missing_ok=True)
         return
-    pid,candidates=match(rows,signature)
+    same_name=[r for r in rows if r['name'].casefold()==u['name'].casefold()]
+    pid,candidates=match(same_name,signature)
     if len(candidates)==1:
         candidate=next(r for r in rows if r['photo']==candidates[0])
         same_export=(candidate['name'].casefold()==u['name'].casefold()

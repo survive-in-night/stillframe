@@ -18,18 +18,18 @@ def fingerprint(path):
     image=pyvips.Image.new_from_file(str(path),access='sequential').autorot()
     image=(image.icc_transform('srgb',embedded=True,depth=16) if image.get_typeof('icc-profile-data')
            else image.colourspace('srgb'))
-    pixels=hashlib.sha256()
+    pixels=hashlib.sha256(f'{image.width}:{image.height}:{image.bands}:{image.format}:'.encode('ascii'))
     target=pyvips.TargetCustom()
     def consume(block):
         pixels.update(block)
         return len(block)
     target.on_write(consume)
-    # Normalise resolution and strip ancillary metadata before lossless encoding.
-    image.copy(xres=1,yres=1).pngsave_target(target,compression=1,strip=True)
+    # Stream decoded raster samples directly, without a file encoder.
+    image.rawsave_target(target)
     thumb=pyvips.Image.thumbnail(str(path),9,height=8,size='force',auto_rotate=True).colourspace('b-w')[0].cast('uchar')
     samples=bytes(thumb.write_to_memory())
     visual=sum((samples[y*9+x]>samples[y*9+x+1]) << (8*y+x) for y in range(8) for x in range(8))
-    return pixels.hexdigest(),format(visual,'016x'),source,capture
+    return "raw1:"+pixels.hexdigest(),format(visual,'016x'),source,capture
 
 
 def match(rows,signature):
@@ -70,7 +70,7 @@ def index_one(photo):
             if hashlib.file_digest(src,'sha256').hexdigest()!=photo['sha256']:raise ValueError('Ошибка проверки оригинала')
         signature=fingerprint(path)
         with db(True) as c:
-            c.execute('insert or ignore into fingerprints select id,?,?,?,? from photos where id=? and sha256=?',(*signature,photo['id'],photo['sha256']))
+            c.execute('insert or replace into fingerprints select id,?,?,?,? from photos where id=? and sha256=?',(*signature,photo['id'],photo['sha256']))
     finally:
         path.unlink(missing_ok=True)
         with db(True) as c:c.execute("delete from jobs where id='index-reserve'")
@@ -78,7 +78,7 @@ def index_one(photo):
 
 def missing(c,gallery=None):
     return c.execute("""select p.* from photos p left join fingerprints f on f.photo=p.id
-                        where f.photo is null and p.state='ready' and (? is null or gallery=?) limit 1""",(gallery,gallery)).fetchone()
+                        where (f.photo is null or f.pixels not like 'raw1:%') and p.state='ready' and (? is null or gallery=?) limit 1""",(gallery,gallery)).fetchone()
 
 
 def retire_one():
