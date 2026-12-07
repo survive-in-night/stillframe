@@ -32,6 +32,14 @@ def ingest(j):
     with db() as c:
         rows=c.execute("select f.* from fingerprints f join photos p on p.id=f.photo where gallery=? and state='ready'",(u['gallery'],)).fetchall()
         review=c.execute('select * from comparisons where upload=?',(identifier,)).fetchone()
+    # Export timestamps can change the file digest while leaving every pixel intact.
+    if not (review and review['decision']) and any(r['pixels']==signature[0] for r in rows):
+        with db(True) as c:
+            c.execute("insert or replace into replacements(upload,gallery,created,outcome) values(?,?,?,'skipped')",(identifier,u['gallery'],now()))
+            c.execute('delete from uploads where id=?',(identifier,))
+        path.unlink(missing_ok=True)
+        (ROOT/'previews'/identifier).unlink(missing_ok=True)
+        return
     pid,candidates=match(rows,signature)
     if review and review['decision']=='replace':
         with db() as c:live=c.execute("select sha256 from photos where id=? and gallery=? and state='ready'",(review['target'],u['gallery'])).fetchone()
