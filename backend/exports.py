@@ -34,6 +34,15 @@ def fingerprint(path):
 
 def match(rows,signature):
     pixels,visual,source,capture=signature
+    # Different exports are comparable only with a real EXIF DateTimeOriginal.
+    from datetime import datetime
+    if not capture or not re.fullmatch(r"[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}",capture):
+        return None,[]
+    try:
+        datetime.strptime(capture,"%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return None,[]
+    rows=[row for row in rows if row['capture']==capture]
     exact=[r for r in rows if r['pixels']==pixels]
     identified=[r for r in rows if source and capture and (r['source'],r['capture'])==(source,capture)]
     for matches in (exact,identified):
