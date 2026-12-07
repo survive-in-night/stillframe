@@ -1,3 +1,4 @@
+import { remember, forget, firstPending } from './upload-queue';
 import {labels,language,message,useGalleryLanguage} from './locale';
 import {Icon} from './icons';
 import {useEffect,useState,useRef} from 'react';
@@ -40,8 +41,45 @@ export default function Page(){
  async function cancelZip(){zipSequence.current++;const path=zipCancel.current;zipCancel.current='';ZP(false);N(labels("Подготовка отменена","Preparation cancelled"));if(path)await api(path,{}).catch(()=>{})}
  async function zip(ids:string[]){const sequence=++zipSequence.current;await run(async()=>{ZP(true);N(labels("Подготавливаем первые фотографии…","Preparing first photos…"));let cancel='';try{const x=await api('/galleries/'+g.id+'/zip-download',{ids,prepare:true});cancel=zipRoute(x.cancel_url);if(sequence!==zipSequence.current){await api(cancel,{}).catch(()=>{});return}zipCancel.current=cancel;const statusPath=zipRoute(x.status_url);for(;;){const status=await api(statusPath);if(sequence!==zipSequence.current)return;if(status.state==='error')throw new Error(status.detail||labels("Не удалось подготовить фотографии","Could not prepare photos"));if(status.state==='cancelled')throw new Error(labels("Подготовка отменена","Preparation cancelled"));if(status.state==='ready')break;N(status.prepared?labels("Подготовлено фотографий: ","Photos prepared: ")+status.prepared+'…':labels("Получаем первые фотографии из хранилища…","Fetching first photos from storage…"));await new Promise(resolve=>setTimeout(resolve,1000))}zipCancel.current='';ZP(false);const a=document.createElement('a');a.href=x.url;a.rel='noreferrer';a.download=x.filename;document.body.appendChild(a);a.click();a.remove();N(labels("Скачивание передано браузеру. Фотографии подготавливаются небольшими партиями. Ход передачи смотрите в загрузках.","Download started. Photos are prepared in small batches. See your browser downloads for progress."))}catch(e){if(sequence!==zipSequence.current)return;if(cancel)await api(cancel,{}).catch(()=>{});N('');throw e}finally{if(sequence===zipSequence.current){zipCancel.current='';ZP(false)}}})}
  useEffect(()=>{const stop=()=>{zipSequence.current++;const path=zipCancel.current;zipCancel.current='';if(path)void fetch(API+path,{method:'POST',headers:{Authorization:'Bearer '+auth.current,'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{})};window.addEventListener('pagehide',stop);return()=>{window.removeEventListener('pagehide',stop);stop()}},[]);
- async function sendFiles(files:File[],galleryId:string,rowKey:string){for(const f of Array.from(files)){try{if(f.size>100*1024**2)throw new Error(labels("Больше 100 МиБ","Over 100 MiB"));U((v:any)=>({...v,[rowKey]:labels("Проверяем…","Checking…")}));const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');const x=await api('/admin/galleries/'+galleryId+'/uploads',{name:f.name,size:f.size,sha256:sha});if(x.duplicate){U((v:any)=>({...v,[rowKey]:x.processing?labels("Уже загружен · обрабатывается","Already uploaded · processing"):labels("Уже загружен","Already uploaded")}));continue}uploadIds.current[rowKey]=x.id;let offset=x.offset;while(offset<f.size){let success=false;for(let retry=0;retry<5;retry++){try{const r=await fetch(API+'/admin/uploads/'+x.id,{method:'PATCH',headers:{Authorization:'Bearer '+auth.current,'Upload-Offset':String(offset),'Content-Type':'application/octet-stream'},body:f.slice(offset,offset+4*1024**2)});if(!r.ok)throw new Error((await json(r)).detail);offset=(await json(r)).offset;success=true;break}catch(e){if(retry===4)throw e;await new Promise(r=>setTimeout(r,2000));const h=await fetch(API+'/admin/uploads/'+x.id,{method:'HEAD',headers:{Authorization:'Bearer '+auth.current}});if(h.ok)offset=Number(h.headers.get('Upload-Offset'));if(offset===f.size){success=true;break}}}if(!success)throw new Error(labels("Нет связи","Connection lost"));U((v:any)=>({...v,[rowKey]:Math.round(offset/f.size*100)+'%'}))}U((v:any)=>({...v,[rowKey]:labels("Загружен · готовим превью","Uploaded · preparing preview")}));if(currentGallery.current===galleryId)await gallery(galleryId);await refresh()}catch(e:any){U((v:any)=>({...v,[rowKey]:labels("Ошибка: ","Error: ")+e.message+labels(". Выберите файл повторно.",". Select the file again.")}))}}}
- async function upload(files:FileList){const id=g.id;for(const f of Array.from(files)){const key=f.name+' · '+(++counter.current);queue.current.push({f,id,key});U((v:any)=>({...v,[key]:labels("В очереди","Queued")}))}if(sending.current)return;sending.current=true;try{while(queue.current.length){const item=queue.current.shift();await sendFiles([item.f],item.id,item.key)}}finally{sending.current=false}}
+ async function sendFiles(files:File[],galleryId:string,rowKey:string){for(const f of Array.from(files)){try{if(f.size>100*1024**2)throw new Error(labels("Больше 100 МиБ","Over 100 MiB"));U((v:any)=>({...v,[rowKey]:labels("Проверяем…","Checking…")}));const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');const x=await api('/admin/galleries/'+galleryId+'/uploads',{name:f.name,size:f.size,sha256:sha});if(x.duplicate){U((v:any)=>({...v,[rowKey]:x.processing?labels("Уже загружен · обрабатывается","Already uploaded · processing"):labels("Уже загружен","Already uploaded")}));continue}uploadIds.current[rowKey]=x.id;let offset=x.offset;while(offset<f.size){let success=false;for(let retry=0;retry<5;retry++){try{const r=await fetch(API+'/admin/uploads/'+x.id,{method:'PATCH',headers:{Authorization:'Bearer '+auth.current,'Upload-Offset':String(offset),'Content-Type':'application/octet-stream'},body:f.slice(offset,offset+4*1024**2)});if(!r.ok)throw new Error((await json(r)).detail);offset=(await json(r)).offset;success=true;break}catch(e){if(retry===4)throw e;await new Promise(r=>setTimeout(r,2000));const h=await fetch(API+'/admin/uploads/'+x.id,{method:'HEAD',headers:{Authorization:'Bearer '+auth.current}});if(h.ok)offset=Number(h.headers.get('Upload-Offset'));if(offset===f.size){success=true;break}}}if(!success)throw new Error(labels("Нет связи","Connection lost"));U((v:any)=>({...v,[rowKey]:Math.round(offset/f.size*100)+'%'}))}U((v:any)=>({...v,[rowKey]:labels("Загружен · готовим превью","Uploaded · preparing preview")}));if(currentGallery.current===galleryId)await gallery(galleryId);await refresh()}catch(e){throw e}}}
+ async function drain(){
+   if(sending.current || !auth.current || !location.pathname.startsWith('/admin')) return;
+   sending.current=true;
+   try{
+     await navigator.locks.request('stillframe-upload-worker',{ifAvailable:true},async lock=>{
+       if(!lock)return;
+       while(auth.current){
+         const item=await firstPending(); if(!item)break;
+         try { await sendFiles([item.f],item.id,item.key); await forget(item.key); }
+         catch(e:any){
+           const waiting=/6 ГиБ|6 GiB/i.test(String(e.message));
+           U((v:any)=>({...v,[item.key]:waiting?labels("Ожидаем свободное место","Waiting for space"):String(e.message)}));
+           break;
+         }
+       }
+     })
+   }finally{sending.current=false}
+ }
+ useEffect(()=>{const timer=setInterval(()=>{drain().catch(e=>N(String(e.message)))},10000);return ()=>clearInterval(timer)},[]);
+ async function upload(files:FileList){
+   const id=g.id;
+   const batch=Date.now()+'-'+crypto.randomUUID();
+   const selected=Array.from(files);
+   navigator.storage.persist?.().catch(()=>{});
+   for(const [index,f] of selected.entries()){
+     const key=batch+'-'+String(index).padStart(6,'0')+' · '+f.name;
+     if(f.size>100*1024**2){U((v:any)=>({...v,[key]:labels("Больше 100 МиБ","Over 100 MiB")}));continue}
+     for(;;){
+       try{await remember({f,id,key});break}
+       catch(e:any){if(e.name!=='QuotaExceededError'){N(String(e.message));return}
+         N(labels("Оставьте окно открытым: ожидаем место на устройстве","Keep this window open: waiting for device space"));
+         await new Promise(r=>setTimeout(r,5000))}
+     }
+     U((v:any)=>({...v,[key]:labels("В очереди","Queued")}));
+     void drain().catch(e=>N(String(e.message)));
+   }
+   N(labels("Очередь сохранена на устройстве","Queue saved on this device"));
+ }
  useEffect(()=>{if(!g||mode!=='admin')return;let cancelled=false;const update=()=>api('/admin/galleries/'+g.id+'/preview-link',{}).then(x=>{if(!cancelled)PL(x.url)}).catch(()=>{});update();const timer=setInterval(update,600000);return()=>{cancelled=true;clearInterval(timer)}},[g?.id,mode]);
  useEffect(()=>{if(!g?.cover)return;let cancelled=false;rendition(api,g.cover,'4096',()=>cancelled).then(url=>{if(!cancelled)I((v:any)=>({...v,['cover_'+g.cover]:url}))}).catch(()=>{});return()=>{cancelled=true}},[g?.cover]);
  async function removePhotos(ids:string[]){await run(async()=>{if(!confirm(labels("Окончательно удалить ","Permanently delete ")+ids.length+labels(" фото?"," photos?")))return;await api('/admin/galleries/'+g.id+'/photos/delete',{ids});C(v=>v.filter(id=>!ids.includes(id)));V(-1);await gallery(g.id);await refresh()})}
