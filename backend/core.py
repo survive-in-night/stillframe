@@ -113,11 +113,17 @@ def admit(c, amount, category='originals', store_id='local'):
     pending=c.execute('select coalesce(sum(size-offset),0) from uploads').fetchone()[0]
     jobs=c.execute("select coalesce(sum(reserved),0) from jobs where state in ('queued','running')").fetchone()[0]
     jobs+=c.execute('select coalesce(sum(remaining),0) from zip_staging_reservations').fetchone()[0]
-    required=local_usage()+pending+jobs+amount-LOCAL_LIMIT
-    if required>0:reclaim(c,required)
-    if local_usage()+pending+jobs+amount>LOCAL_LIMIT:
+    # Leave working space for the worker to create previews of admitted uploads.
+    working_space = 32 * 1024**2 if category == 'originals' else 0
+    committed = pending + jobs + amount + working_space
+    local_shortfall = local_usage() + committed - LOCAL_LIMIT
+    disk_shortfall = RESERVE + committed - shutil.disk_usage(ROOT).free
+    shortage = max(local_shortfall, disk_shortfall)
+    if shortage > 0:
+        reclaim(c, shortage)
+    if local_usage() + committed > LOCAL_LIMIT:
         raise ValueError('Локальные данные Stillframe достигли лимита 6 ГиБ. Дождитесь освобождения кеша')
-    if shutil.disk_usage(ROOT).free - pending - jobs - amount < RESERVE:
+    if shutil.disk_usage(ROOT).free < RESERVE + committed:
         raise ValueError('Недостаточно свободного места: сохраняется резерв 6 ГиБ для сервера')
     if category=='originals':
         cfg=c.execute('select * from stores where id=? and enabled=1',(store_id,)).fetchone()
