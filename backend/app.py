@@ -143,6 +143,9 @@ def get_gallery(gid:str,s=Depends(auth)):
             result=results.get(photo['id'])
             if result:
                 analysis=json.loads(result);photo['scene']=analysis.get('scene','');photo['tile_ratio']=analysis.get('tile_ratio');photo['importance']=analysis.get('importance',0);photo['auto_focus']={'x':analysis.get('focus_x',50),'y':analysis.get('focus_y',50)};photo['auto_subject_box']=analysis.get('subject_box')
+        if data['layout_config'].get('mode')!='manual':
+            from sequence_mix import gallery_order
+            data['layout_config']['mixed_order']=gallery_order(c,gid,data['photos'],data['layout_config'],ROOT)
         if s['role']!='owner':
             data['layout_config'].pop('shoot_note',None)
             for photo in data['photos']:photo.pop('error',None)

@@ -9,7 +9,7 @@ import {GalleryAI} from './ai-settings';
 export function presentation(g:any){
  const cfg=g.layout_config||{};
  const ids=new Set(g.photos.filter((p:any)=>p.state!=='deleting').map((p:any)=>p.id));
- return {title:g.title||'',description:g.description||'',date:g.date||'',cover:g.cover||null,cover_config:g.cover_config||{},layout_config:{style:'mosaic',mode:cfg.mode||'auto',pins:Object.fromEntries(Object.entries(cfg.pins||{}).filter(([id])=>ids.has(id))),order:(cfg.order||[]).filter((id:string)=>ids.has(id))}};
+ return {title:g.title||'',description:g.description||'',date:g.date||'',cover:g.cover||null,cover_config:g.cover_config||{},layout_config:{mixed_order:cfg.mixed_order,style:'mosaic',mode:cfg.mode||'auto',pins:Object.fromEntries(Object.entries(cfg.pins||{}).filter(([id])=>ids.has(id))),order:(cfg.order||[]).filter((id:string)=>ids.has(id))}};
 }
 export function GalleryEditor({gallery,images,api,signature,onSave,onDelete,onDirty,onRefresh,onSettings,onOpen,onDownload}:{gallery:any;images:any;api:any;signature:string;onSave:(value:any)=>Promise<any>;onDelete:(ids:string[])=>Promise<any>;onDirty:(dirty:boolean)=>void;onRefresh:()=>Promise<any>;onSettings:()=>void;onOpen:(id:string)=>void;onDownload:()=>void}){
  const key='stillframe-draft:'+gallery.id;

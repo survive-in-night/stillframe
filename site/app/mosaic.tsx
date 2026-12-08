@@ -41,6 +41,9 @@ export function arrange(photos:any[],config:any,targetAspect=2,width=0,maxAcross
  if(mode==='manual'){
    const ranks=new Map((config.order||[]).map((id:string,i:number)=>[id,i]));
    ordered.sort((a,b)=>Number(ranks.get(a.id)??1e9)-Number(ranks.get(b.id)??1e9)||a.position-b.position);
+ }else if(config.mixed_order?.length){
+   const ranks=new Map<string,number>(config.mixed_order.map((id:string,i:number)=>[id,i]));
+   ordered.sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity)||a.position-b.position);
  }else{
    ordered.sort((a,b)=>String(a.capture||'').localeCompare(String(b.capture||''))||a.position-b.position);
    const similar=(a:any,b:any)=>{
@@ -69,7 +72,7 @@ export function arrange(photos:any[],config:any,targetAspect=2,width=0,maxAcross
  const actualWidth=width||1000,gap=width?2:0,groups=[];
  for(let start=0;start<ordered.length;){
   let end=Math.min(start+6,ordered.length);
-  if(mode==='auto'&&ordered[start].capture){
+  if(mode==='auto'&&!config.mixed_order?.length&&ordered[start].capture){
    const episode=String(ordered[start].capture).slice(0,15);
    for(let j=start+1;j<end;j++)if(String(ordered[j].capture||'').slice(0,15)!==episode){end=j;break}
   }
