@@ -53,13 +53,30 @@ def mixed_order(photos, previous):
         result[slot:slot]=unit
     return [p['id'] for p in result]
 
-def gallery_order(c,gid,photos,config,root):
+def opening_photo(photos, cover):
+    if any(p['id'] == cover for p in photos):
+        return cover
+    rated = [p for p in photos if p.get('importance', 0) > 0]
+    if rated:
+        return max(rated, key=lambda p: (p['importance'], -p['position']))['id']
+
+
+def gallery_order(c,gid,photos,config,root,cover=None):
     ready=[p for p in photos if p['state']=='ready']
     key=json.dumps([config.get('mix_version',''),config.get('edition',''),config.get('mode'),sorted((k,v['rank']) for k,v in config.get('pins',{}).items() if 'rank' in v)])
+    opener=opening_photo(ready,cover)
     row=c.execute('select config,ids from mosaic_orders where gallery=?',(gid,)).fetchone()
     previous=json.loads(row[1]) if row and row[0]==key else []
     ids={p['id'] for p in ready}
-    if row and row[0]==key and set(previous)==ids:return previous
+    pins=config.get('pins',{}) if config.get('mode')=='soft' else {}
+    def is_anchor(pid):
+        return pins.get(pid,{}).get('rank') is not None
+    # Reserve the first unanchored position. A pinned opener obeys its own rank.
+    promote=opener is not None and not is_anchor(opener)
+    if row and row[0]==key and set(previous)==ids:
+        first=next((pid for pid in previous if not is_anchor(pid)),None)
+        if not promote or first==opener:return previous
+
     records=[]
     new_palettes=[]
     cached=dict(c.execute('select photo,revision || char(10) || colors from photo_palettes where photo in (select id from photos where gallery=?)',(gid,)))
@@ -79,6 +96,10 @@ def gallery_order(c,gid,photos,config,root):
         locked={k for _,k in anchors}
         order=[k for k in order if k not in locked]
         for rank,k in anchors:order.insert(min(len(order),int(rank)),k)
+    if promote:
+        movable=[pid for pid in order if not is_anchor(pid) and pid!=opener]
+        slots=iter([opener,*movable])
+        order=[pid if is_anchor(pid) else next(slots) for pid in order]
     c.executemany('insert or replace into photo_palettes values(?,?,?)',new_palettes)
     c.execute('insert or replace into mosaic_orders values(?,?,?)',(gid,key,json.dumps(order)))
     return order
