@@ -73,9 +73,14 @@ def gallery_order(c,gid,photos,config,root,cover=None):
         return pins.get(pid,{}).get('rank') is not None
     # Reserve the first unanchored position. A pinned opener obeys its own rank.
     promote=opener is not None and not is_anchor(opener)
+    refs=set(config.get('subject_refs',[])) & ids
+    ranked=sorted((p for p in ready if p['id']!=opener and not is_anchor(p['id'])
+                   and (p['id'] in refs or p.get('subject_priority',0)>=0.65 or
+                        (not refs and p.get('importance',0)>0))),
+                  key=lambda p:(p['id'] in refs,p.get('subject_priority',0),p.get('importance',0)),reverse=True)
+    opening=([opener] if promote else [])+[p['id'] for p in ranked[:5]]
     if row and row[0]==key and set(previous)==ids:
-        first=next((pid for pid in previous if not is_anchor(pid)),None)
-        if not promote or first==opener:return previous
+        if [pid for pid in previous if not is_anchor(pid)][:len(opening)]==opening:return previous
 
     records=[]
     new_palettes=[]
@@ -96,9 +101,9 @@ def gallery_order(c,gid,photos,config,root,cover=None):
         locked={k for _,k in anchors}
         order=[k for k in order if k not in locked]
         for rank,k in anchors:order.insert(min(len(order),int(rank)),k)
-    if promote:
-        movable=[pid for pid in order if not is_anchor(pid) and pid!=opener]
-        slots=iter([opener,*movable])
+    if opening:
+        movable=[pid for pid in order if not is_anchor(pid) and pid not in opening]
+        slots=iter([*opening,*movable])
         order=[pid if is_anchor(pid) else next(slots) for pid in order]
     c.executemany('insert or replace into photo_palettes values(?,?,?)',new_palettes)
     c.execute('insert or replace into mosaic_orders values(?,?,?)',(gid,key,json.dumps(order)))
