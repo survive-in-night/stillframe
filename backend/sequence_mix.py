@@ -1,6 +1,7 @@
 """Stable gallery sequencing. Pixels are sampled from local previews only."""
 import hashlib
 import json
+import re
 from PIL import Image
 
 def palette(path):
@@ -66,6 +67,12 @@ def opening_sequence(photos, opener, references, is_anchor):
     candidates = [p for p in photos if not is_anchor(p['id'])]
     selected = [p for p in candidates if p['id'] == opener]
     hashes = {p['id']: int(p['visual'], 16) for p in candidates if p.get('visual')}
+    def scene_words(photo):
+        words = re.findall(r"[^\W\d_]+", (photo.get('scene') or '').casefold())
+        stop = {'the', 'and', 'with', 'for', 'from', 'their', 'holding', 'during'}
+        return {word.removesuffix('ing') if len(word)>5 else word
+                for word in words if len(word)>2 and word not in stop}
+    descriptions = {p['id']:scene_words(p) for p in candidates}
     def score(photo):
         pid = photo['id']
         relevance = max(photo.get('subject_priority', 0), 0.8 if pid in references else 0)
@@ -75,8 +82,10 @@ def opening_sequence(photos, opener, references, is_anchor):
             if pid in hashes and other['id'] in hashes:
                 distance = (hashes[pid] ^ hashes[other['id']]).bit_count()
             same_scene = bool(photo.get('scene') and photo['scene'] == other.get('scene'))
+            words, others = descriptions[pid], descriptions[other['id']]
+            overlap = len(words & others) / max(1,min(len(words),len(others)))
             near = abs(photo['position'] - other['position']) <= 2
-            repetition = max(repetition, 3 * max(0, 1 - distance / 24) + 0.8 * same_scene + 0.25 * near)
+            repetition = max(repetition, 3 * max(0, 1 - distance / 24) + 0.8 * same_scene + overlap + 0.25 * near)
         return 2 * relevance + photo.get('importance', 0) - repetition, -photo['position'], pid
 
     remaining = [p for p in candidates if p['id'] != opener]
