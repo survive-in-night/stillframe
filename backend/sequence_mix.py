@@ -61,9 +61,37 @@ def opening_photo(photos, cover):
         return max(rated, key=lambda p: (p['importance'], -p['position']))['id']
 
 
+def opening_sequence(photos, opener, references, is_anchor):
+    """Choose representative frames, balancing subject relevance with variation."""
+    candidates = [p for p in photos if not is_anchor(p['id'])]
+    selected = [p for p in candidates if p['id'] == opener]
+    hashes = {p['id']: int(p['visual'], 16) for p in candidates if p.get('visual')}
+    def score(photo):
+        pid = photo['id']
+        relevance = max(photo.get('subject_priority', 0), 0.8 if pid in references else 0)
+        repetition = 0
+        for other in selected:
+            distance = 64
+            if pid in hashes and other['id'] in hashes:
+                distance = (hashes[pid] ^ hashes[other['id']]).bit_count()
+            same_scene = bool(photo.get('scene') and photo['scene'] == other.get('scene'))
+            near = abs(photo['position'] - other['position']) <= 2
+            repetition = max(repetition, 3 * max(0, 1 - distance / 24) + 0.8 * same_scene + 0.25 * near)
+        return 2 * relevance + photo.get('importance', 0) - repetition, -photo['position'], pid
+
+    remaining = [p for p in candidates if p['id'] != opener]
+    if not any(p.get('importance') or p.get('subject_priority') or p['id'] in references for p in remaining):
+        return [p['id'] for p in selected]
+    while remaining and len(selected) < 6:
+        best = max(remaining, key=score)
+        selected.append(best)
+        remaining.remove(best)
+    return [p['id'] for p in selected]
+
+
 def gallery_order(c,gid,photos,config,root,cover=None):
     ready=[p for p in photos if p['state']=='ready']
-    key=json.dumps([config.get('mix_version',''),config.get('edition',''),config.get('mode'),sorted((k,v['rank']) for k,v in config.get('pins',{}).items() if 'rank' in v)])
+    key=json.dumps(['diverse-opening',config.get('mix_version',''),config.get('edition',''),config.get('mode'),sorted((k,v['rank']) for k,v in config.get('pins',{}).items() if 'rank' in v)])
     opener=opening_photo(ready,cover)
     row=c.execute('select config,ids from mosaic_orders where gallery=?',(gid,)).fetchone()
     previous=json.loads(row[1]) if row and row[0]==key else []
@@ -72,13 +100,7 @@ def gallery_order(c,gid,photos,config,root,cover=None):
     def is_anchor(pid):
         return pins.get(pid,{}).get('rank') is not None
     # Reserve the first unanchored position. A pinned opener obeys its own rank.
-    promote=opener is not None and not is_anchor(opener)
-    refs=set(config.get('subject_refs',[])) & ids
-    ranked=sorted((p for p in ready if p['id']!=opener and not is_anchor(p['id'])
-                   and (p['id'] in refs or p.get('subject_priority',0)>=0.65 or
-                        (not refs and p.get('importance',0)>0))),
-                  key=lambda p:(p['id'] in refs,p.get('subject_priority',0),p.get('importance',0)),reverse=True)
-    opening=([opener] if promote else [])+[p['id'] for p in ranked[:5]]
+    opening=opening_sequence(ready,opener,set(config.get('subject_refs',[])),is_anchor)
     if row and row[0]==key and set(previous)==ids:
         if [pid for pid in previous if not is_anchor(pid)][:len(opening)]==opening:return previous
 

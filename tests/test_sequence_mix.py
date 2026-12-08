@@ -25,3 +25,14 @@ def test_shoot_wide_insertion_preserves_existing_story(count):
     repeats = sum(photos[int(a)]["hash"] == photos[int(b)]["hash"]
                   for a, b in zip(order, order[1:]))
     assert repeats < count // 10
+
+def test_similar_reference_portraits_do_not_fill_opening():
+    from sequence_mix import opening_sequence
+    photos = [dict(id=str(i), position=i, visual="0123456789abcdef", scene="portrait",
+                   importance=.95, subject_priority=.99) for i in range(8)]
+    rng = random.Random(64)
+    photos.extend(dict(id=str(i), position=i, visual=format(rng.getrandbits(64), "016x"),
+                       scene=str(i), importance=.85, subject_priority=.89) for i in range(8, 18))
+    opening = opening_sequence(photos, "0", {"0","1","2","3"}, lambda pid: pid=="8")
+    assert opening[0]=="0" and len(opening)==6
+    assert all(int(pid)>8 for pid in opening[1:])
